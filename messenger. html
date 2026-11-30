@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Мессенджер</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    :root {
+      font-family: Arial, sans-serif;
+      color: #1d2433;
+      background: #f3f5f9;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+    }
+
+    button, input, select {
+      font: inherit;
+    }
+
+    button {
+      border: 0;
+      border-radius: 9px;
+      padding: 10px 14px;
+      color: #fff;
+      background: #4969e8;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: .55;
+      cursor: not-allowed;
+    }
+
+    input, select {
+      width: 100%;
+      border: 1px solid #d5dbea;
+      border-radius: 9px;
+      padding: 11px;
+      background: #fff;
+      color: inherit;
+    }
+
+    .muted { color: #798196; }
+
+    #authScreen {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+
+    .auth-card {
+      width: min(100%, 410px);
+      padding: 26px;
+      border-radius: 16px;
+      background: #fff;
+      box-shadow: 0 12px 40px #1f2a4418;
+    }
+
+    .auth-card h1 { margin-top: 0; }
+
+    .field {
+      display: grid;
+      gap: 7px;
+      margin: 14px 0;
+    }
+
+    .auth-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .auth-actions button { flex: 1; }
+
+    #authError {
+      min-height: 20px;
+      color: #bd3030;
+      font-size: 14px;
+    }
+
+    #app {
+      display: none;
+      min-height: 100vh;
+      padding: 18px;
+    }
+
+    .layout {
+      width: min(1200px, 100%);
+      height: calc(100vh - 36px);
+      min-height: 520px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 280px minmax(0, 1fr);
+      overflow: hidden;
+      border-radius: 16px;
+      background: #fff;
+      box-shadow: 0 12px 40px #1f2a4418;
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 18px;
+      border-right: 1px solid #e8ebf2;
+      overflow: auto;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    #brandIcon { font-size: 24px; }
+
+    .sidebar-actions {
+      display: grid;
+      gap: 8px;
+    }
+
+    .sidebar-actions button { width: 100%; }
+
+    #chatList {
+      display: grid;
+      align-content: start;
+      gap: 6px;
+    }
+
+    .chat-item {
+      padding: 11px;
+      border-radius: 9px;
+      cursor: pointer;
+      overflow-wrap: anywhere;
+    }
+
+    .chat-item:hover { background: #f0f3fb; }
+    .chat-item.active { background: #e9edff; color: #304fc4; }
+
+    .settings {
+      display: grid;
+      gap: 9px;
+      margin-top: auto;
+      padding-top: 14px;
+      border-top: 1px solid #e8ebf2;
+    }
+
+    .settings label {
+      display: grid;
+      gap: 5px;
+      font-size: 13px;
+    }
+
+    .main {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #chatHeader {
+      min-height: 60px;
+      display: flex;
+      align-items: center;
+      padding: 0 20px;
+      border-bottom: 1px solid #e8ebf2;
+      font-weight: 700;
+    }
+
+    #messages {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 18px;
+      overflow-y: auto;
+    }
+
+    .message {
+      max-width: min(75%, 620px);
+      align-self: flex-start;
+      padding: 10px 13px;
+      border-radius: 12px 12px 12px 3px;
+      background: #f0f2f7;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+
+    .message.mine {
+      align-self: flex-end;
+      border-radius: 12px 12px 3px 12px;
+      background: #e7edff;
+    }
+
+    .message-meta {
+      margin-top: 6px;
+      color: #798196;
+      font-size: 11px;
+    }
+
+    #messageForm {
+      display: flex;
+      gap: 9px;
+      padding: 14px 18px;
+      border-top: 1px solid #e8ebf2;
+    }
+
+    #messageInput { flex: 1; }
+
+    html[data-theme="dark"] {
+      color: #edf0f8;
+      background: #141824;
+    }
+
+    html[data-theme="dark"] .auth-card,
+    html[data-theme="dark"] .layout {
+      background: #202637;
+      box-shadow: 0 12px 40px #0005;
+    }
+
+    html[data-theme="dark"] input,
+    html[data-theme="dark"] select {
+      color: #edf0f8;
+      background: #171d2b;
+      border-color: #3b455d;
+    }
+
+    html[data-theme="dark"] .sidebar,
+    html[data-theme="dark"] #chatHeader,
+    html[data-theme="dark"] #messageForm,
+    html[data-theme="dark"] .settings {
+      border-color: #343d52;
+    }
+
+    html[data-theme="dark"] .chat-item:hover { background: #2a3348; }
+    html[data-theme="dark"] .chat-item.active { background: #303d68; color: #cbd5ff; }
+    html[data-theme="dark"] .message { background: #2b3345; }
+    html[data-theme="dark"] .message.mine { background: #303d68; }
+
+    @media (max-width: 700px) {
+      #app { padding: 0; }
+      .layout {
+        height: 100vh;
+        min-height: 0;
+        grid-template-columns: 118px minmax(0, 1fr);
+        border-radius: 0;
+      }
+      .sidebar { padding: 12px 8px; }
+      .brand { font-size: 16px; }
+      .sidebar-actions button { padding: 8px 5px; font-size: 12px; }
+      .settings label { font-size: 11px; }
+      #chatHeader { padding: 0 12px; }
+      #messages { padding: 12px; }
+      #messageForm { padding: 10px; }
+      .message { max-width: 90%; }
+    }
+  </style>
+</head>
+<body>
+  <section id="authScreen">
+    <form class="auth-card" id="authForm">
+      <h1>Мессенджер</h1>
+      <p class="muted">Войдите или создайте аккаунт.</p>
+
+      <label class="field">
+        <span>Имя для нового аккаунта</span>
+        <input id="username" type="text" maxlength="24" autocomplete="nickname">
+      </label>
+
+      <label class="field">
+        <span>Email</span>
+        <input id="email" type="email" required autocomplete="email">
+      </label>
+
+      <label class="field">
+        <span>Пароль</span>
+        <input id="password" type="password" required minlength="6" autocomplete="current-password">
+      </label>
+
+      <div class="auth-actions">
+        <button id="loginButton" type="submit">Войти</button>
+        <button id="registerButton" type="button">Регистрация</button>
+      </div>
+      <p id="authError" aria-live="polite"></p>
+    </form>
+  </section>
+
+  <main id="app">
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="brand"><span id="brandIcon">⭐</span><span>Мессенджер</span></div>
+        <div id="welcome" class="muted"></div>
+
+        <div class="sidebar-actions">
+          <button id="createGroup" type="button">Создать группу</button>
+          <button id="createChannel" type="button">Создать канал</button>
+        </div>
+
+        <div id="chatList"></div>
+
+        <div class="settings">
+          <label>
+            Имя профиля
+            <input id="profileName"
+async function ensureProfile(name) {
+  const { data: existing, error: findError } = await db
+    .from("profiles")
+    .select("id, name")
+    .eq("id", currentUser.id)
+    .maybeSingle();
+
+  if (findError) throw findError;
+  if (existing) return existing;
+
+  const { data, error } = await db
+    .from("profiles")
+    .insert({
+      id: currentUser.id,
+      name: (name || "").trim().slice(0, 24) || "Пользователь"
+    })
+    .select("id, name")
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
+async function saveProfileName() {
+  const name = $("profileName").value.trim();
+
+  if (name.length < 2) {
+    alert("Имя должно содержать минимум 2 символа.");
+    return;
+  }
+
+  const savedName = name.slice(0, 24);
+  const { error } = await db
+    .from("profiles")
+    .upsert(
+      { id: currentUser.id, name: savedName },
+      { onConflict: "id" }
+    );
+
+  if (error) {
+    alert("Не удалось сохранить имя: " + error.message);
+    return;
+  }
+
+  $("profileName").value = savedName;
+  $("welcome").textContent = "Вы вошли как " + savedName;
+  alert("Имя сохранено.");
+}
+
+function applySettings() {
+  const theme = $("themeSelect").value;
+  const icon = $("iconSelect").value;
+
+  document.documentElement.dataset.theme = theme;
+  $("brandIcon").textContent = iconOptions[icon] || iconOptions.star;
+
+  if (currentUser) {
+    localStorage.setItem(
+      SETTINGS_KEY + "_" + currentUser.id,
+      JSON.stringify({ theme, icon })
+    );
+  }
+}
+
+function loadSettings() {
+  let settings = {};
+
+  try {
+    settings = JSON.parse(
+      localStorage.getItem(SETTINGS_KEY + "_" + currentUser.id) || "{}"
+    );
+  } catch {
+    settings = {};
+  }
+
+  $("themeSelect").value = settings.theme === "dark" ? "dark" : "light";
+  $("iconSelect").value = iconOptions[settings.icon] ? settings.icon : "star";
+  applySettings();
+}
+
+async function loadChats() {
+  const { data: owned, error: ownError } = await db
+    .from("chats")
+    .select("id, name, type, created_at")
+    .eq("owner_id", currentUser.id)
+    .order("created_at", { ascending: true });
+
+  if (ownError) throw ownError;
+
+  const { data: memberships, error: memberError } = await db
+    .from("chat_members")
+    .select("chat_id")
+    .eq("user_id", currentUser.id);
+
+  if (memberError) throw memberError;
+
+  const memberIds = (memberships || []).map((item) => item.chat_id);
+  let joined = [];
+
+  if (memberIds.length) {
+    const { data, error } = await db
+      .from("chats")
+      .select("id, name, type, created_at")
+      .in("id", memberIds)
+      .order("created_at", { ascending: true });
+
+    if (error) throw error;
+    joined = data || [];
+  }
+
+  const allChats = new Map();
+  [...(owned || []), ...joined].forEach((chat) => allChats.set(chat.id, chat));
+
+  return [...allChats.values()].sort(
+    (a, b) => new Date(a.created_at) - new Date(b.created_at)
+  );
+}
+
+async function renderChats() {
+  const list = $("chatList");
+  list.replaceChildren();
+
+  try {
+    const chats = await loadChats();
+
+    if (!chats.length) {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = "Чатов пока нет. Создайте группу или канал.";
+      list.appendChild(empty);
+      return;
+    }
+
+    chats.forEach((chat) => {
+      const item = document.createElement("div");
+      item.className =
+        "chat-item" + (chat.id === currentChatId ? " active" : "");
+      item.textContent =
+        (chat.type === "channel" ? "📢 " : "👥 ") + chat.name;
+      item.addEventListener("click", () => openChat(chat.id, chat.name));
+      list.appendChild(item);
+    });
+  } catch (error) {
+    list.textContent = "Не удалось загрузить чаты: " + error.message;
+  }
+}
+
+function formatTime(value) {
+  return new Date(value).toLocaleString("ru-RU", {
+    hour: "2-digit",
+    minute: "2-digit",
+    day: "2-digit",
+    month: "2-digit"
+  });
+}
+
+async function renderMessages() {
+  const box = $("messages");
+  box.replaceChildren();
+
+  if (!currentChatId) return;
+
+  const { data, error } = await db
+    .from("messages")
+    .select("id, user_id, text, created_at")
+    .eq("chat_id", currentChatId)
+    .order("created_at", { ascending: true });
+
+  if (error) {
+    box.textContent = "Не удалось загрузить сообщения: " + error.message;
+    return;
+  }
+
+  const userIds = [...new Set((data || []).map((message) => message.user_id))];
+  let names = new Map();
+
+  if (userIds.length) {
+    const { data: profiles, error: profileError } = await db
+      .from("profiles")
+      .select("id, name")
+      .in("id", userIds);
+
+    if (!profileError) {
+      names = new Map(
+        (profiles || []).map((profile) => [profile.id, profile.name])
+      );
+    }
+  }
+
+  (data || []).forEach((message) => {
+    const bubble = document.createElement("div");
+    bubble.className =
+      "message" + (message.user_id === currentUser.id ? " mine" : "");
+
+    const text = document.createElement("div");
+    text.textContent = message.text;
+
+    const meta = document.createElement("div");
+    meta.className = "message-meta";
+    meta.textContent =
+      (names.get(message.user_id) || "Пользователь") +
+      " · " + formatTime(message.created_at);
+
+    bubble.append(text, meta);
+    box.appendChild(bubble);
+  });
+
+  box.scrollTop = box.scrollHeight;
+}
+
+async function sendMessage(event) {
+  event.preventDefault();
+
+  const input = $("messageInput");
+  const text = input.value.trim();
+
+  if (!currentUser || !currentChatId || !text) return;
+
+  const button = $("messageForm").querySelector('button[type="submit"]');
+  button.disabled = true;
+
+  const { error } = await db
+    .from("messages")
+    .insert({
+      chat_id: currentChatId,
+      user_id: currentUser.id,
+      text: text.slice(0, 4000)
+    });
+
+  button.disabled = false;
+
+  if (error) {
+    alert("Не удалось отправить сообщение: " + error.message);
+    return;
+  }
+
+  input.value = "";
+  await renderMessages();
+}
+
+async function openChat(chatId, chatName) {
+  currentChatId = chatId;
+  $("chatHeader").textContent = chatName || "Чат";
+  $("messageInput").disabled = false;
+  $("messageForm").querySelector('button[type="submit"]').disabled = false;
+
+  if (messageSubscription) {
+    await db.removeChannel(messageSubscription);
+    messageSubscription = null;
+  }
+
+  await renderChats();
+  await renderMessages();
+
+  messageSubscription = db
+    .channel("messages-" + chatId)
+async function showApp() {
+  $("authScreen").style.display = "none";
+  $("app").style.display = "block";
+
+  try {
+    const fallbackName =
+      currentUser.user_metadata?.name ||
+      currentUser.email?.split("@")[0] ||
+      "Пользователь";
+
+    const profile = await ensureProfile(fallbackName);
+
+    $("welcome").textContent = "Вы вошли как " + profile.name;
+    $("profileName").value = profile.name;
+  } catch (error) {
+    alert("Не удалось загрузить профиль: " + error.message);
+    const fallbackName =
+      currentUser.user_metadata?.name ||
+      currentUser.email?.split("@")[0] ||
+      "Пользователь";
+
+    $("welcome").textContent = "Вы вошли как " + fallbackName;
+    $("profileName").value = fallbackName;
+  }
+
+  loadSettings();
+  await renderChats();
+}
+
+async function authenticate(mode) {
+  $("authError").textContent = "";
+
+  const email = $("email").value.trim();
+  const password = $("password").value;
+  const name = $("username").value.trim();
+
+  if (!email || !password) {
+    $("authError").textContent = "Введите email и пароль.";
+    return;
+  }
+
+  try {
+    let result;
+
+    if (mode === "register") {
+      result = await db.auth.signUp({
+        email,
+        password,
+        options: { data: { name } }
+      });
+
+      if (result.error) throw result.error;
+
+      if (!result.data.session) {
+        $("authError").textContent =
+          "Аккаунт создан. Подтвердите email, затем войдите.";
+        return;
+      }
+    } else {
+      result = await db.auth.signInWithPassword({ email, password });
+      if (result.error) throw result.error;
+    }
+
+    currentUser = result.data.user;
+    if (!currentUser) throw new Error("Не удалось получить данные аккаунта.");
+
+    await showApp();
+  } catch (error) {
+    $("authError").textContent = error.message || "Ошибка авторизации.";
+  }
+}
+
+$("authForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  authenticate("login");
+});
+
+$("registerButton").addEventListener("click", () => {
+  authenticate("register");
+});
+
+$("messageForm").addEventListener("submit", sendMessage);
+$("createGroup").addEventListener("click", () => createChat("group"));
+$("createChannel").addEventListener("click", () => createChat("channel"));
+$("saveProfile").addEventListener("click", saveProfileName);
+$("themeSelect").addEventListener("change", applySettings);
+$("iconSelect").addEventListener("change", applySettings);
+
+$("logoutButton").addEventListener("click", async () => {
+  if (messageSubscription) {
+    await db.removeChannel(messageSubscription);
+    messageSubscription = null;
+  }
+
+  const { error } = await db.auth.signOut();
+
+  if (error) {
+    alert("Не удалось выйти: " + error.message);
+    return;
+  }
+
+  currentUser = null;
+  currentChatId = null;
+
+  $("app").style.display = "none";
+  $("authScreen").style.display = "grid";
+  $("messages").replaceChildren();
+  $("chatList").replaceChildren();
+  $("chatHeader").textContent = "Выберите чат";
+  $("messageInput").disabled = true;
+  $("messageForm").querySelector('button[type="submit"]').disabled = true;
+});
+
+$("messageInput").disabled = true;
+$("messageForm").querySelector('button[type="submit"]').disabled = true;
+
+db.auth.getSession().then(async ({ data, error }) => {
+  if (error) {
+    $("authError").textContent = error.message;
+    return;
+  }
+
+  if (data.session) {
+    currentUser = data.session.user;
+    await showApp();
+  }
+});
+
+db.auth.onAuthStateChange((_event, session) => {
+  if (session && !currentUser) {
+    currentUser = session.user;
+    showApp();
+  }
+});
+  </script>
+</body>
+</html>
